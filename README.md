@@ -29,3 +29,19 @@ npm start
 ```bash
 npm test
 ```
+
+## เวอร์ชันเว็บ (GitHub Pages)
+
+เปิดใช้ได้เลยที่ https://pond7897.github.io/practice-sql/
+
+เวอร์ชันนี้รันในเบราว์เซอร์ด้วย SQLite ที่รับ syntax แบบ MySQL บางอย่างต่างจาก MySQL จริง เช่น `GROUP BY` เข้มน้อยกว่า
+
+หลังแก้เนื้อหา ให้ build ใหม่แล้ว commit โฟลเดอร์ `docs/`
+
+```bash
+npm run build
+```
+
+```bash
+npm run test:static
+```

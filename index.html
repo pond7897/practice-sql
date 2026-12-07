@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ห้องฝึก SQL สายสืบ</title>
-<link rel="stylesheet" href="/codemirror.css">
-<link rel="stylesheet" href="/show-hint.css">
+<link rel="stylesheet" href="codemirror.css">
+<link rel="stylesheet" href="show-hint.css">
 <style>
   :root { --bg:#f6f5f1; --card:#fff; --ink:#1c1f23; --mute:#5d646d; --line:#dedbd2; --accent:#0b5c63; --ok:#1d6b34; --bad:#a3331f; }
   * { box-sizing:border-box }
@@ -63,20 +63,20 @@
   <h2>ตารางที่ใช้</h2>
   <div id="tables"></div>
 </main>
-<script src="/codemirror.js"></script>
-<script src="/sql.js"></script>
-<script src="/runmode.js"></script>
-<script src="/show-hint.js"></script>
-<script src="/matchbrackets.js"></script>
-<script src="/closebrackets.js"></script>
-<script src="/editor.js"></script>
+<script src="codemirror.js"></script>
+<script src="sql.js"></script>
+<script src="runmode.js"></script>
+<script src="show-hint.js"></script>
+<script src="matchbrackets.js"></script>
+<script src="closebrackets.js"></script>
+<script src="editor.js"></script>
 <script>
 const el = (tag, props = {}, ...kids) => {
   const node = Object.assign(document.createElement(tag), props);
   node.append(...kids);
   return node;
 };
-const api = async (url, data) => (await fetch(url, data && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })).json();
+const api = async (url, data) => window.staticApi ? window.staticApi(url, data) : (await fetch(url, data && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })).json();
 const table = ({ columns, rows }) => el('div', { className: 'scroll' }, el('table', {},
   el('tr', {}, ...columns.map((c) => el('th', { textContent: c }))),
   ...rows.map((r) => el('tr', {}, ...r.map((v) => el('td', { textContent: v === null ? 'NULL' : v }))))));
@@ -131,14 +131,14 @@ api('/api/lesson').then(({ lessons, tables, requirements }) => {
     runButton.onclick = async () => {
       if (!editor.getValue().trim()) return;
       const r = await api('/api/run', { sql: editor.getValue() });
-      out.replaceChildren(...(r.error ? [message('bad', 'MySQL: ' + r.error)] : [message('mute', `ผลลัพธ์ ${r.rows.length} แถว (ยังไม่ได้ส่ง)`), table(r)]));
+      out.replaceChildren(...(r.error ? [message('bad', 'SQL error: ' + r.error)] : [message('mute', `ผลลัพธ์ ${r.rows.length} แถว (ยังไม่ได้ส่ง)`), table(r)]));
     };
     submit.onclick = async () => {
       if (!editor.getValue().trim()) return;
       submit.disabled = true;
       const r = await api('/api/check', { id: ex.id, sql: editor.getValue(), attempt: attempt + 1 });
       submit.disabled = false;
-      if (r.error) return out.replaceChildren(message('bad', 'MySQL: ' + r.error));
+      if (r.error) return out.replaceChildren(message('bad', 'SQL error: ' + r.error));
       if (!r.pass) attempt++;
       onGraded(r, out);
     };

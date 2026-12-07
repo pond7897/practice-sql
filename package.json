@@ -4,12 +4,15 @@
   "description": "เว็บเรียนและฝึกสอบ SQL (MySQL) โจทย์ไล่เส้นเงิน ข้อมูลจำลอง",
   "scripts": {
     "start": "sh start.sh",
-    "test": "node verify.js"
+    "test": "node verify.js",
+    "build": "node build.js",
+    "test:static": "node verify.js --static"
   },
   "type": "commonjs",
   "dependencies": {
     "codemirror": "^5.65.21",
-    "mysql2": "^3.26.1"
+    "mysql2": "^3.26.1",
+    "sql.js": "^1.17.0"
   },
   "private": true
 }

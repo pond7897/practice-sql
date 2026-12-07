@@ -2,10 +2,14 @@ const { requirements } = require('./content');
 const { lessons } = require('./lessons');
 const all = [...lessons.flatMap((l) => l.exercises), ...requirements];
 const base = `http://localhost:${process.env.PORT || 4321}`;
-const check = async (id, sql) =>
-  (await fetch(`${base}/api/check`, { method: 'POST', body: JSON.stringify({ id, sql, attempt: 1 }) })).json();
+let api = async (url, data) => (await fetch(base + url, { method: 'POST', body: JSON.stringify(data) })).json();
+const check = (id, sql) => api('/api/check', { id, sql, attempt: 1 });
 
 (async () => {
+  if (process.argv.includes('--static')) {
+    const SQL = await require('sql.js')();
+    api = require('./browser-api').createApi(SQL, { ...require('./content'), lessons, ...require('./grade') });
+  }
   let failures = 0;
   const expect = (ok, label, r) => {
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}  ${r.error || r.reason || ''}`);
@@ -28,7 +32,7 @@ const check = async (id, sql) =>
     expect(r.pass === true, `${e.id}: solution with trailing ; passes`, r);
   }
   for (const section of lessons.flatMap((l) => l.sections)) {
-    const r = await (await fetch(`${base}/api/run`, { method: 'POST', body: JSON.stringify({ sql: section.example }) })).json();
+    const r = await api('/api/run', { sql: section.example });
     expect(!r.error && r.rows.length > 0, `example runs: ${section.heading}`, r);
   }
   for (const sql of ['DELETE FROM transactions', 'DROP TABLE accounts', 'SELECT 1; DROP TABLE accounts']) {
