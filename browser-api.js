@@ -9,12 +9,12 @@ function fromMysql(sql) {
     .replace(/\bTIMESTAMPDIFF\s*\(\s*(SECOND|MINUTE|HOUR|DAY)\s*,/gi, (_, unit) => `TIMESTAMPDIFF('${unit.toUpperCase()}',`);
 }
 
-function createApi(SQL, { seed, lessons, requirements, verdict }) {
+function createApi(SQL, { seed, lessons, requirements, verdict, cheatsheet }) {
   const db = new SQL.Database();
   const epoch = (text) => Date.parse(text.replace(' ', 'T') + 'Z') / 1000;
   db.create_function('HOUR', (time) => (time === null ? null : new Date(epoch(time) * 1000).getUTCHours()));
   db.create_function('TIMESTAMPDIFF', (unit, from, to) => (from === null || to === null ? null : Math.trunc((epoch(to) - epoch(from)) / UNIT_SECONDS[unit])));
-  for (const statement of seed) db.run(statement);
+  for (const statement of seed) db.run(statement.replace(/DECIMAL\(\d+,\d+\)/g, 'REAL'));
   db.run('PRAGMA query_only = ON');
 
   const graded = [...lessons.flatMap((l) => l.exercises), ...requirements];
@@ -38,7 +38,7 @@ function createApi(SQL, { seed, lessons, requirements, verdict }) {
       const tables = {};
       for (const name of ['customers', 'accounts', 'transactions']) tables[name] = run(`SELECT * FROM ${name}`);
       const publicFields = ({ id, title, from, prompt }) => ({ id, title, from, prompt });
-      return { tables, lessons: lessons.map((l) => ({ ...l, exercises: l.exercises.map(publicFields) })), requirements: requirements.map(publicFields) };
+      return { tables, cheatsheet, lessons: lessons.map((l) => ({ ...l, exercises: l.exercises.map(publicFields) })), requirements: requirements.map(publicFields) };
     },
     '/api/run': ({ sql }) => run(sql),
     '/api/check': ({ id, sql, attempt }) => {

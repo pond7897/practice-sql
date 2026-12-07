@@ -1,6 +1,12 @@
 const { lesson: join, exercises: joinExercises } = require('./content');
 
+const { demos } = require('./demos');
+
 const s = (heading, body, example) => ({ heading, body, example });
+const v = (heading, body, ...terms) => {
+  const demo = terms.flatMap((term) => demos[term]);
+  return { heading, body, demo, example: demo[0].after };
+};
 const x = (id, title, prompt, solution, wrong, hints, ordered = false, alsoRight = []) =>
   ({ id, title, prompt, solution, wrong, hints, ordered, alsoRight });
 
@@ -19,9 +25,10 @@ const lessons = [
     id: 'select',
     title: '1. SELECT',
     sections: [
-      s('เลือกทุกคอลัมน์', 'รูปแบบ: SELECT อะไร FROM ตารางไหน\n* แปลว่า "ทุกคอลัมน์" เหมาะตอนอยากดูว่าตารางมีอะไร', 'SELECT * FROM customers;'),
-      s('เลือกเฉพาะคอลัมน์', 'ระบุชื่อคอลัมน์ คั่นด้วย , ผลลัพธ์เรียงคอลัมน์ตามที่พิมพ์ (ตัวสุดท้ายไม่ต้องมี ,)', 'SELECT full_name, risk_level\nFROM customers;'),
-      s('ตั้งชื่อคอลัมน์ และตัดค่าซ้ำ', 'AS = ตั้งชื่อหัวคอลัมน์ใหม่\nDISTINCT = ตัดแถวที่ซ้ำกันออก', 'SELECT DISTINCT bank_name AS bank\nFROM accounts;'),
+      v('เลือกทุกคอลัมน์', 'รูปแบบ: SELECT อะไร FROM ตารางไหน\n* แปลว่า "ทุกคอลัมน์" เหมาะตอนอยากดูว่าตารางมีอะไร', '*'),
+      v('เลือกเฉพาะคอลัมน์', 'ระบุชื่อคอลัมน์ คั่นด้วย , ผลลัพธ์เรียงคอลัมน์ตามที่พิมพ์ (ตัวสุดท้ายไม่ต้องมี ,)', 'SELECT ... FROM'),
+      v('alias (AS) ตั้งชื่อเล่น', 'AS ใช้ตั้งชื่อเล่นชั่วคราว มีผลแค่ใน query นั้น ใช้ได้ทั้งกับคอลัมน์และตาราง (การ JOIN จะอธิบายในบท 5)', 'AS'),
+      v('DISTINCT ตัดแถวซ้ำ', 'ใส่ DISTINCT หลัง SELECT เพื่อให้แถวที่เหมือนกันเหลือแถวเดียว ลองเทียบผลก่อนและหลัง', 'DISTINCT'),
     ],
     exercises: [
       x('select-cols', 'ฝึก 1', 'ขอชื่อ และจังหวัด ของลูกค้าทุกคน (full_name, province)', 'SELECT full_name, province FROM customers',
@@ -34,9 +41,9 @@ const lessons = [
     id: 'where',
     title: '2. WHERE กรองแถว',
     sections: [
-      s('เงื่อนไขเดียว', 'WHERE เก็บเฉพาะแถวที่เงื่อนไขเป็นจริง\nเครื่องหมาย: = เท่ากับ, <> ไม่เท่ากับ, > < >= <=', "SELECT full_name, risk_level\nFROM customers\nWHERE risk_level = 'high';"),
-      s('หลายเงื่อนไข', 'AND = ต้องจริงทุกข้อ\nOR = จริงข้อใดข้อหนึ่ง\nใช้ AND ปน OR ให้ใส่วงเล็บเสมอ', "SELECT id, amount, tx_time\nFROM transactions\nWHERE amount >= 20000\n  AND tx_time < '2026-03-01 10:00';"),
-      s('ช่วง รายการค่า และค้นข้อความ', "BETWEEN a AND b = ตั้งแต่ a ถึง b (รวมทั้งสองค่า)\nIN (...) = ตรงกับค่าใดในรายการ\nLIKE 'ว%' = ขึ้นต้นด้วย ว (% แทนอะไรก็ได้)\nIS NULL = ไม่มีค่า (ห้ามใช้ = NULL)", "SELECT full_name, province\nFROM customers\nWHERE province IN ('ชลบุรี', 'สงขลา')\n   OR full_name LIKE 'น%';"),
+      v('เงื่อนไขเดียว', 'WHERE เก็บเฉพาะแถวที่เงื่อนไขเป็นจริง\nเครื่องหมาย: = เท่ากับ, <> ไม่เท่ากับ, > < >= <=', 'WHERE', '= <> > < >= <='),
+      v('หลายเงื่อนไข', 'AND = ต้องจริงทุกข้อ\nOR = จริงข้อใดข้อหนึ่ง\nใช้ AND ปน OR ให้ใส่วงเล็บเสมอ', 'AND', 'OR', 'NOT'),
+      v('ช่วง รายการค่า และค้นข้อความ', "BETWEEN a AND b = ตั้งแต่ a ถึง b (รวมทั้งสองค่า)\nIN (...) = ตรงกับค่าใดในรายการ\nLIKE 'ว%' = ขึ้นต้นด้วย ว (% แทนอะไรก็ได้)\nIS NULL = ไม่มีค่า (ห้ามใช้ = NULL)", 'BETWEEN', 'IN', 'LIKE', 'IS NULL / IS NOT NULL'),
     ],
     exercises: [
       x('where-high', 'ฝึก 1', 'ขอชื่อลูกค้าที่ความเสี่ยง high (full_name)', "SELECT full_name FROM customers WHERE risk_level = 'high'",
@@ -50,8 +57,8 @@ const lessons = [
     id: 'order',
     title: '3. ORDER BY และ LIMIT',
     sections: [
-      s('เรียงลำดับ', 'ORDER BY เรียงผลลัพธ์\nASC = น้อยไปมาก (ค่าปริยาย), DESC = มากไปน้อย\nเรียงหลายคอลัมน์ได้ คั่นด้วย ,', 'SELECT id, amount\nFROM transactions\nORDER BY amount DESC, id;'),
-      s('เอาแค่ไม่กี่แถว', 'LIMIT n = เอา n แถวแรก ใช้คู่กับ ORDER BY เพื่อหา "มากสุด" หรือ "ล่าสุด"\nลำดับคำสั่ง: SELECT, FROM, WHERE, ORDER BY, LIMIT', 'SELECT id, amount, tx_time\nFROM transactions\nORDER BY tx_time DESC\nLIMIT 3;'),
+      v('เรียงลำดับ', 'ORDER BY เรียงผลลัพธ์\nASC = น้อยไปมาก (ค่าปริยาย), DESC = มากไปน้อย\nเรียงหลายคอลัมน์ได้ คั่นด้วย ,', 'ORDER BY', 'ASC / DESC'),
+      v('เอาแค่ไม่กี่แถว', 'LIMIT n = เอา n แถวแรก ใช้คู่กับ ORDER BY เพื่อหา "มากสุด" หรือ "ล่าสุด"\nลำดับคำสั่ง: SELECT, FROM, WHERE, ORDER BY, LIMIT', 'LIMIT'),
     ],
     exercises: [
       x('order-amount', 'ฝึก 1', 'ทุกรายการโอน เรียงยอดมากไปน้อย ยอดเท่ากันให้ id น้อยขึ้นก่อน (id, amount)', 'SELECT id, amount FROM transactions ORDER BY amount DESC, id',
@@ -64,9 +71,9 @@ const lessons = [
     id: 'group',
     title: '4. นับ รวม และ GROUP BY',
     sections: [
-      s('ฟังก์ชันสรุปผล', 'ย่อหลายแถวเป็นค่าเดียว\nCOUNT(*) นับแถว, SUM ผลรวม, AVG ค่าเฉลี่ย, MIN ต่ำสุด, MAX สูงสุด', 'SELECT COUNT(*) AS n, SUM(amount) AS total, MAX(amount) AS biggest\nFROM transactions;'),
-      s('GROUP BY สรุปแยกกลุ่ม', 'อยากได้ยอด "ต่อบัญชี" ให้ GROUP BY บัญชี\nคอลัมน์ใน SELECT ที่ไม่ได้ครอบด้วยฟังก์ชัน ต้องอยู่ใน GROUP BY', 'SELECT from_account_id, COUNT(*) AS n, SUM(amount) AS total\nFROM transactions\nGROUP BY from_account_id;'),
-      s('HAVING กรองกลุ่ม', 'WHERE กรอง "แถว" ก่อนรวมกลุ่ม\nHAVING กรอง "กลุ่ม" หลังรวมแล้ว', 'SELECT to_account_id, COUNT(*) AS n\nFROM transactions\nGROUP BY to_account_id\nHAVING COUNT(*) >= 2;'),
+      v('ฟังก์ชันสรุปผล', 'ย่อหลายแถวเป็นค่าเดียว\nCOUNT(*) นับแถว, SUM ผลรวม, AVG ค่าเฉลี่ย, MIN ต่ำสุด, MAX สูงสุด', 'COUNT', 'SUM', 'AVG', 'MIN / MAX'),
+      v('GROUP BY สรุปแยกกลุ่ม', 'อยากได้ยอด "ต่อบัญชี" ให้ GROUP BY บัญชี\nคอลัมน์ใน SELECT ที่ไม่ได้ครอบด้วยฟังก์ชัน ต้องอยู่ใน GROUP BY', 'GROUP BY'),
+      v('HAVING กรองกลุ่ม', 'WHERE กรอง "แถว" ก่อนรวมกลุ่ม\nHAVING กรอง "กลุ่ม" หลังรวมแล้ว', 'HAVING'),
     ],
     exercises: [
       x('group-risk', 'ฝึก 1', 'มีลูกค้าระดับความเสี่ยงละกี่คน (risk_level, จำนวน)', 'SELECT risk_level, COUNT(*) FROM customers GROUP BY risk_level',
@@ -75,13 +82,13 @@ const lessons = [
         ['SELECT from_account_id, SUM(amount) FROM transactions WHERE amount > 50000 GROUP BY from_account_id'], ['GROUP BY from_account_id', 'เงื่อนไขกับยอดรวมต้องใช้ HAVING', 'HAVING SUM(amount) > 50000']),
     ],
   },
-  { id: 'join', title: '5. JOIN ต่อตาราง', sections: join.sections, exercises: joinExercises },
+  { id: 'join', title: '5. JOIN ต่อตาราง', sections: join.sections.map((section, i) => v(section.heading, section.body, ['JOIN ... ON', 'alias', 'LEFT JOIN'][i])), exercises: joinExercises },
   {
     id: 'subquery',
     title: '6. Subquery',
     sections: [
-      s('คำถามซ้อนคำถาม', 'subquery คือ SELECT ที่อยู่ในวงเล็บ ฐานข้อมูลหาคำตอบข้างในก่อน แล้วเอาไปใช้ข้างนอก', 'SELECT id, amount\nFROM transactions\nWHERE amount > (SELECT AVG(amount) FROM transactions);'),
-      s('ใช้กับ IN', 'ถ้าข้างในคืนหลายค่า ใช้ IN', "SELECT account_no\nFROM accounts\nWHERE customer_id IN (SELECT id FROM customers WHERE province = 'ชลบุรี');"),
+      v('คำถามซ้อนคำถาม', 'subquery คือ SELECT ที่อยู่ในวงเล็บ ฐานข้อมูลหาคำตอบข้างในก่อน แล้วเอาไปใช้ข้างนอก', 'subquery'),
+      v('ใช้กับ IN', 'ถ้าข้างในคืนหลายค่า ใช้ IN', 'subquery IN'),
     ],
     exercises: [
       x('sub-in', 'ฝึก 1', 'ขอเลขบัญชีทั้งหมดของลูกค้าความเสี่ยง high โดยใช้ subquery (account_no)', "SELECT account_no FROM accounts WHERE customer_id IN (SELECT id FROM customers WHERE risk_level = 'high')",
@@ -94,7 +101,7 @@ const lessons = [
     id: 'cte',
     title: '7. CTE (WITH)',
     sections: [
-      s('ตั้งชื่อผลลัพธ์ชั่วคราว', 'WITH ชื่อ AS (SELECT ...) แล้วใช้ชื่อนั้นเหมือนตาราง ทำให้ query ยาวๆ อ่านทีละขั้นได้', 'WITH received AS (\n  SELECT to_account_id, SUM(amount) AS total\n  FROM transactions\n  GROUP BY to_account_id\n)\nSELECT * FROM received WHERE total > 40000;'),
+      v('ตั้งชื่อผลลัพธ์ชั่วคราว', 'WITH ชื่อ AS (SELECT ...) แล้วใช้ชื่อนั้นเหมือนตาราง ทำให้ query ยาวๆ อ่านทีละขั้นได้', 'WITH (CTE)'),
     ],
     exercises: [
       x('cte-sent', 'ฝึก 1', 'ใช้ WITH สรุปยอดโอนออกต่อบัญชี แล้วแสดงบัญชีที่เกิน 50,000 (account_no, ยอดรวม)', 'WITH sent AS (SELECT from_account_id, SUM(amount) AS total FROM transactions GROUP BY from_account_id) SELECT a.account_no, sent.total FROM sent JOIN accounts a ON a.id = sent.from_account_id WHERE sent.total > 50000',
@@ -107,8 +114,8 @@ const lessons = [
     id: 'window',
     title: '8. Window function',
     sections: [
-      s('สรุปโดยไม่ยุบแถว', 'GROUP BY ยุบแถว แต่ OVER (...) คำนวณแล้วยังเห็นทุกแถว\nPARTITION BY = แยกกลุ่ม', 'SELECT id, from_account_id, amount,\n  SUM(amount) OVER (PARTITION BY from_account_id) AS total_of_sender\nFROM transactions;'),
-      s('จัดอันดับ และยอดสะสม', 'ORDER BY ใน OVER กำหนดลำดับการคิด\nROW_NUMBER() ให้เลขไม่ซ้ำ, RANK() ค่าเท่ากันได้อันดับเดียวกัน\nSUM() OVER (ORDER BY เวลา) = ยอดสะสม', 'SELECT id, amount, tx_time,\n  SUM(amount) OVER (ORDER BY tx_time) AS running\nFROM transactions;'),
+      v('สรุปโดยไม่ยุบแถว', 'GROUP BY ยุบแถว แต่ OVER (...) คำนวณแล้วยังเห็นทุกแถว\nPARTITION BY = แยกกลุ่ม', 'OVER', 'PARTITION BY'),
+      v('จัดอันดับ และยอดสะสม', 'ORDER BY ใน OVER กำหนดลำดับการคิด\nROW_NUMBER() ให้เลขไม่ซ้ำ, RANK() ค่าเท่ากันได้อันดับเดียวกัน\nSUM() OVER (ORDER BY เวลา) = ยอดสะสม', 'ROW_NUMBER()', 'RANK()', 'ORDER BY ใน OVER'),
     ],
     exercises: [
       x('win-count', 'ฝึก 1', 'ทุกรายการ พร้อมจำนวนรายการทั้งหมดของบัญชีผู้โอนนั้น (id, from_account_id, amount, จำนวน)', 'SELECT id, from_account_id, amount, COUNT(*) OVER (PARTITION BY from_account_id) FROM transactions',

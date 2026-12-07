@@ -22,9 +22,10 @@
   nav { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; border-bottom:1px solid var(--line); padding-bottom:12px }
   nav button { background:transparent; color:var(--accent); margin:0 }
   nav button[aria-current] { background:var(--accent); color:#fff }
-  button:focus-visible, textarea:focus-visible, summary:focus-visible { outline:3px solid #e0a100; outline-offset:2px }
-  .scroll { overflow:auto; max-height:280px }
-  table { border-collapse:collapse; margin-top:8px } th, td { border:1px solid var(--line); padding:3px 10px; text-align:left; white-space:nowrap }
+  button:focus-visible, textarea:focus-visible, summary:focus-visible, .scroll:focus-visible { outline:3px solid #e0a100; outline-offset:2px }
+  .scroll { overflow:auto; max-height:280px; margin-top:8px }
+  table { border-collapse:separate; border-spacing:0 } th, td { border:solid var(--line); border-width:0 1px 1px 0; padding:3px 10px; text-align:left; white-space:nowrap }
+  tr > :first-child { border-left-width:1px } thead th { border-top-width:1px; position:sticky; top:0; background:var(--card) }
   .ok { color:var(--ok); font-weight:700 } .bad { color:var(--bad); font-weight:700 }
   .CodeMirror { height:auto; border:1px solid var(--line); border-radius:6px; font:14px/1.6 ui-monospace, Menlo, monospace; margin-bottom:8px }
   .CodeMirror-scroll { min-height:110px }
@@ -36,6 +37,18 @@
   .chips button { margin:0; padding:3px 12px; background:transparent; color:var(--accent) }
   .chips button[aria-current] { background:var(--accent); color:#fff }
   button:disabled { opacity:.45; cursor:default }
+  input[type=search] { width:100%; font:inherit; padding:8px 12px; border:1px solid var(--line); border-radius:6px }
+  code { font:700 14px ui-monospace, Menlo, monospace }
+  pre { white-space:pre-wrap }
+  .compare { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; align-items:start }
+  .compare > div { min-width:0 }
+  tr.removed { opacity:.4; text-decoration:line-through }
+  tr.added { background:#d9f2d0 }
+  .fresh { background:#fde7b0 }
+  thead th.fresh { background:#fde7b0 }
+  thead th.fresh::after { content:" (ใหม่)" }
+  tr.added td:first-child::before { content:"+ "; font-weight:700 }
+  td[data-group]::before { content:"[" attr(data-group) "] "; font-weight:700 }
 </style>
 </head>
 <body>
@@ -79,9 +92,14 @@ const el = (tag, props = {}, ...kids) => {
   return node;
 };
 const api = async (url, data) => window.staticApi ? window.staticApi(url, data) : (await fetch(url, data && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })).json();
-const table = ({ columns, rows }) => el('div', { className: 'scroll' }, el('table', {},
-  el('tr', {}, ...columns.map((c) => el('th', { textContent: c }))),
-  ...rows.map((r) => el('tr', {}, ...r.map((v) => el('td', { textContent: v === null ? 'NULL' : v }))))));
+const table = ({ columns, rows }, name) => {
+  const wrapper = el('div', { className: 'scroll', tabIndex: 0 }, el('table', {},
+    el('thead', {}, el('tr', {}, ...columns.map((c) => el('th', { scope: 'col', textContent: c })))),
+    el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((v) => el('td', { textContent: v === null ? 'NULL' : v })))))));
+  wrapper.setAttribute('role', 'region');
+  wrapper.setAttribute('aria-label', name);
+  return wrapper;
+};
 const highlight = (sql) => {
   const pre = el('pre', { className: 'cm-s-default' });
   CodeMirror.runMode(sql, 'text/x-mysql', pre);
@@ -93,7 +111,8 @@ const mark = (button, on) => (on ? button.setAttribute('aria-current', 'step') :
 const passed = new Set();
 const editors = [];
 let counted = { learn: [], test: [] };
-let view = location.hash === '#test' ? 'test' : 'learn';
+const viewFromHash = () => (location.hash === '#test' ? 'test' : 'learn');
+let view = viewFromHash();
 const showProgress = () => {
   const ids = counted[view];
   progress.textContent = view === 'learn' ? `· ผ่านแบบฝึกแล้ว ${ids.filter((id) => passed.has(id)).length}/${ids.length}` : '';
@@ -108,14 +127,88 @@ const show = (name) => {
   refreshEditors();
 };
 for (const tab of document.querySelectorAll('nav button')) tab.onclick = () => show(tab.dataset.view);
-window.addEventListener('hashchange', () => show(location.hash === '#test' ? 'test' : 'learn'));
+window.addEventListener('hashchange', () => show(viewFromHash()));
 show(view);
 
-api('/api/lesson').then(({ lessons, tables, requirements }) => {
+const TINTS = ['#fde7b0', '#cfe8ff', '#d9f2d0', '#f6d5ee', '#ffd9cc', '#d6d3f5', '#c9efec', '#eadfca'];
+const paint = (step, results, tables) => {
+  const rowsOf = (i) => [...tables[i].querySelectorAll('tr')].slice(1);
+  if (step.key) {
+    const seen = [];
+    results.forEach((result, i) => rowsOf(i).forEach((tr, n) => {
+      const value = JSON.stringify(step.key.map((name) => result.rows[n][result.columns.indexOf(name)]));
+      if (!seen.includes(value)) seen.push(value);
+      tr.style.background = TINTS[seen.indexOf(value) % TINTS.length];
+      tr.cells[0].dataset.group = seen.indexOf(value) + 1;
+    }));
+    return 'สีและเลข [ ] เดียวกัน = ข้อมูลกลุ่มเดียวกัน';
+  }
+  const [before, after] = results;
+  if (before.columns.join() === after.columns.join()) {
+    const keys = results.map((result) => result.rows.map((row) => JSON.stringify(row)));
+    const removed = rowsOf(0).filter((tr, n) => !keys[1].includes(keys[0][n]));
+    const added = rowsOf(1).filter((tr, n) => !keys[0].includes(keys[1][n]));
+    for (const tr of removed) tr.className = 'removed';
+    for (const tr of added) tr.className = 'added';
+    return [removed.length && 'ขีดฆ่า = ถูกตัดออก', added.length && 'เขียวและ + = เพิ่มเข้ามา'].filter(Boolean).join(' · ');
+  }
+  const fresh = after.columns.map((name, i) => (before.columns.includes(name) ? -1 : i)).filter((i) => i >= 0);
+  for (const tr of tables[1].querySelectorAll('tr')) for (const i of fresh) tr.children[i].classList.add('fresh');
+  return fresh.length ? 'เหลืองและ (ใหม่) = คอลัมน์ใหม่' : '';
+};
+const demo = (steps) => steps.map((step) => {
+  const labels = step.labels || ['ยังไม่ใช้', 'ใช้แล้ว'];
+  const sides = [step.before, step.after].map((sql) => ({ sql, box: el('div', {}, highlight(sql)) }));
+  const legend = el('p', { className: 'mute' });
+  Promise.all(sides.map((side) => api('/api/run', { sql: side.sql }))).then((results) => {
+    const failed = results.find((result) => result.error);
+    if (failed) return legend.replaceChildren(failed.error);
+    const tables = results.map((result, i) => {
+      const shown = table(result, `${labels[i]}: ${step.title || step.after}`);
+      shown.style.maxHeight = 'none';
+      sides[i].box.append(el('p', { className: 'mute', textContent: `${labels[i]}: ${result.rows.length} แถว` }), shown);
+      return shown;
+    });
+    legend.textContent = paint(step, results, tables);
+  });
+  return el('div', {}, ...(step.title ? [el('h3', { textContent: step.title })] : []),
+    el('div', { className: 'compare' }, ...sides.map((side) => side.box)), legend, el('p', { className: 'body', textContent: step.note }));
+});
+const toggleDemo = (steps) => {
+  const out = el('div');
+  const button = el('button', { className: 'ghost', textContent: 'ดูภาพก่อน/หลัง' });
+  button.setAttribute('aria-expanded', 'false');
+  button.onclick = () => {
+    const open = !out.hasChildNodes();
+    out.replaceChildren(...(open ? demo(steps) : []));
+    button.textContent = open ? 'ซ่อนภาพ' : 'ดูภาพก่อน/หลัง';
+    button.setAttribute('aria-expanded', String(open));
+  };
+  return [button, out];
+};
+const example = (sql) => {
+  const out = el('div');
+  const button = el('button', { className: 'ghost', textContent: 'ลองรันตัวอย่าง' });
+  const setOpen = (content) => {
+    out.replaceChildren(...(content ? [content] : []));
+    button.textContent = content ? 'ซ่อนผลลัพธ์' : 'ลองรันตัวอย่าง';
+    button.setAttribute('aria-expanded', String(Boolean(content)));
+  };
+  button.onclick = async () => {
+    if (out.hasChildNodes()) return setOpen(null);
+    button.disabled = true;
+    const r = await api('/api/run', { sql });
+    button.disabled = false;
+    setOpen(r.error ? message('bad', r.error) : table(r, `ผลลัพธ์ของ ${sql}`));
+  };
+  return [highlight(sql), button, out];
+};
+
+api('/api/lesson').then(({ lessons, tables, requirements, cheatsheet }) => {
   counted = { learn: lessons.flatMap((l) => l.exercises.map((e) => e.id)), test: requirements.map((e) => e.id) };
   const schema = Object.fromEntries(Object.entries(tables).map(([name, t]) => [name, t.columns]));
   for (const [name, data] of Object.entries(tables)) {
-    document.getElementById('tables').append(el('details', { className: 'card' }, el('summary', { textContent: `${name} (${data.rows.length} แถว)` }), table(data)));
+    document.getElementById('tables').append(el('details', { className: 'card' }, el('summary', { textContent: `${name} (${data.rows.length} แถว)` }), table(data, `ตาราง ${name}`)));
   }
 
   const exerciseCard = (ex, submitLabel, onGraded) => {
@@ -133,7 +226,7 @@ api('/api/lesson').then(({ lessons, tables, requirements }) => {
     runButton.onclick = async () => {
       if (!editor.getValue().trim()) return;
       const r = await api('/api/run', { sql: editor.getValue() });
-      out.replaceChildren(...(r.error ? [message('bad', 'SQL error: ' + r.error)] : [message('mute', `ผลลัพธ์ ${r.rows.length} แถว (ยังไม่ได้ส่ง)`), table(r)]));
+      out.replaceChildren(...(r.error ? [message('bad', 'SQL error: ' + r.error)] : [message('mute', `ผลลัพธ์ ${r.rows.length} แถว (ยังไม่ได้ส่ง)`), table(r, `ผลลัพธ์ ${ex.title}`)]));
     };
     submit.onclick = async () => {
       if (!editor.getValue().trim()) return;
@@ -148,39 +241,57 @@ api('/api/lesson').then(({ lessons, tables, requirements }) => {
   };
 
   let current = 0;
-  const chipButtons = lessons.map((l, i) => {
-    const chip = el('button', { textContent: l.title, onclick: () => openLesson(i) });
+  const summaryTitle = '9. สรุปคำสั่ง';
+  const chipButtons = [...lessons.map((l) => l.title), summaryTitle].map((title, i) => {
+    const chip = el('button', { textContent: title, onclick: () => openLesson(i) });
     chips.append(chip);
     return chip;
   });
   const pages = lessons.map((l) => {
     const page = el('div', {}, el('h2', { textContent: l.title }));
     for (const s of l.sections) {
-      const out = el('div');
-      const button = el('button', { className: 'ghost', textContent: 'ลองรันตัวอย่าง' });
-      button.onclick = async () => {
-        const r = await api('/api/run', { sql: s.example });
-        out.replaceChildren(r.error ? message('bad', r.error) : table(r));
-      };
-      page.append(el('section', { className: 'card' }, el('h3', { textContent: s.heading }), el('div', { className: 'body', textContent: s.body }), highlight(s.example), button, out));
+      page.append(el('section', { className: 'card' }, el('h3', { textContent: s.heading }), el('div', { className: 'body', textContent: s.body }), ...(s.demo ? demo(s.demo) : example(s.example))));
     }
     for (const ex of l.exercises) {
       page.append(exerciseCard(ex, 'ตรวจคำตอบ', (r, out) => {
         if (r.pass) passed.add(ex.id);
         showProgress();
         out.replaceChildren(message(r.pass ? 'ok' : 'bad', r.pass ? 'ผ่าน' : 'ยังไม่ผ่าน: ' + r.reason),
-          ...(r.hint ? [message('', 'คำใบ้: ' + r.hint)] : []), table(r.result));
+          ...(r.hint ? [message('', 'คำใบ้: ' + r.hint)] : []), table(r.result, `ผลลัพธ์ ${ex.title}`));
       }).card);
     }
     document.getElementById('lesson').append(page);
     return page;
   });
+  const search = el('input', { type: 'search', placeholder: 'ค้นหาคำสั่งหรือความหมาย', ariaLabel: 'ค้นหาคำสั่ง' });
+  const noMatch = el('p', { className: 'mute', textContent: 'ไม่พบคำสั่งที่ค้นหา', hidden: true });
+  const reference = el('div', {}, el('h2', { textContent: summaryTitle }), search, noMatch);
+  const groups = cheatsheet.map((group) => {
+    const cards = group.items.map((item) => ({
+      text: `${item.term} ${item.meaning}`.toLowerCase(),
+      node: el('section', { className: 'card' }, el('code', { textContent: item.term }), el('div', { textContent: item.meaning }), ...toggleDemo(item.demo)),
+    }));
+    const node = el('div', {}, el('h3', { textContent: group.title }), ...cards.map((card) => card.node));
+    reference.append(node);
+    return { node, cards };
+  });
+  search.oninput = () => {
+    const query = search.value.trim().toLowerCase();
+    for (const group of groups) {
+      for (const card of group.cards) card.node.hidden = !card.text.includes(query);
+      group.node.hidden = group.cards.every((card) => card.node.hidden);
+    }
+    noMatch.hidden = groups.some((group) => !group.node.hidden);
+  };
+  document.getElementById('lesson').append(reference);
+  pages.push(reference);
+
   function openLesson(i) {
     current = i;
     pages.forEach((page, n) => { page.hidden = n !== i; });
     chipButtons.forEach((chip, n) => mark(chip, n === i));
     prevLesson.disabled = i === 0;
-    nextLesson.disabled = i === lessons.length - 1;
+    nextLesson.disabled = i === pages.length - 1;
     refreshEditors();
   }
   prevLesson.onclick = () => { openLesson(current - 1); chips.scrollIntoView(); };

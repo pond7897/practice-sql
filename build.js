@@ -14,7 +14,7 @@ for (const file of [
 ]) fs.copyFileSync(path.join(__dirname, file), path.join(out, path.basename(file)));
 
 const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
-const modules = ['content', 'lessons', 'grade', 'browser-api']
+const modules = ['content', 'demos', 'lessons', 'cheatsheet', 'grade', 'browser-api']
   .map((name) => `load('${name}', (module, require) => {\n${read(`${name}.js`)}});`).join('\n');
 fs.writeFileSync(path.join(out, 'lab.js'), `(() => {
 const loaded = {};
@@ -25,7 +25,7 @@ const load = (name, body) => {
 };
 ${modules}
 const ready = initSqlJs({ locateFile: (file) => file }).then((SQL) =>
-  loaded['browser-api'].createApi(SQL, { ...loaded.content, ...loaded.lessons, ...loaded.grade }));
+  loaded['browser-api'].createApi(SQL, { ...loaded.content, ...loaded.lessons, ...loaded.grade, ...loaded.cheatsheet }));
 window.staticApi = async (url, data) => (await ready)(url, data);
 })();
 `);

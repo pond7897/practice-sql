@@ -5,6 +5,7 @@ const mysql = require('mysql2/promise');
 const { seed, requirements } = require('./content');
 const { lessons } = require('./lessons');
 const { verdict } = require('./grade');
+const { cheatsheet } = require('./cheatsheet');
 const graded = [...lessons.flatMap((l) => l.exercises), ...requirements];
 
 const socketPath = process.env.LAB_SOCKET;
@@ -49,7 +50,7 @@ const routes = {
     const tables = {};
     for (const name of ['customers', 'accounts', 'transactions']) tables[name] = await run(`SELECT * FROM ${name}`);
     const publicFields = ({ id, title, from, prompt }) => ({ id, title, from, prompt });
-    return { tables, lessons: lessons.map((l) => ({ ...l, exercises: l.exercises.map(publicFields) })), requirements: requirements.map(publicFields) };
+    return { tables, cheatsheet, lessons: lessons.map((l) => ({ ...l, exercises: l.exercises.map(publicFields) })), requirements: requirements.map(publicFields) };
   },
   'POST /api/run': async ({ sql }) => run(sql),
   'POST /api/check': async ({ id, sql, attempt }) => {
