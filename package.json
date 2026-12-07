@@ -1,0 +1,15 @@
+{
+  "name": "practice-sql",
+  "version": "1.0.0",
+  "description": "เว็บเรียนและฝึกสอบ SQL (MySQL) โจทย์ไล่เส้นเงิน ข้อมูลจำลอง",
+  "scripts": {
+    "start": "sh start.sh",
+    "test": "node verify.js"
+  },
+  "type": "commonjs",
+  "dependencies": {
+    "codemirror": "^5.65.21",
+    "mysql2": "^3.26.1"
+  },
+  "private": true
+}

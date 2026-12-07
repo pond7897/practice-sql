@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ห้องฝึก SQL สายสืบ</title>
+<link rel="stylesheet" href="/codemirror.css">
+<link rel="stylesheet" href="/show-hint.css">
+<style>
+  :root { --bg:#f6f5f1; --card:#fff; --ink:#1c1f23; --mute:#5d646d; --line:#dedbd2; --accent:#0b5c63; --ok:#1d6b34; --bad:#a3331f; }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 "Sukhumvit Set", system-ui, sans-serif }
+  main { max-width:820px; margin:0 auto; padding:24px 16px 64px }
+  h1 { font-size:26px; margin:0 0 4px } h2 { font-size:19px; margin:32px 0 8px } h3 { font-size:16px; margin:0 0 4px }
+  .mute { color:var(--mute) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; margin:12px 0 }
+  pre, textarea, table { font-family:ui-monospace, Menlo, monospace; font-size:13px }
+  pre { background:#f0eee8; padding:10px; border-radius:6px; overflow-x:auto; margin:8px 0 }
+  textarea { width:100%; min-height:110px; padding:10px; border:1px solid var(--line); border-radius:6px }
+  button { font:inherit; padding:6px 16px; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; cursor:pointer; margin-right:8px }
+  button.ghost { background:transparent; color:var(--accent) }
+  nav { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; border-bottom:1px solid var(--line); padding-bottom:12px }
+  nav button { background:transparent; color:var(--accent); margin:0 }
+  nav button[aria-current] { background:var(--accent); color:#fff }
+  button:focus-visible, textarea:focus-visible, summary:focus-visible { outline:3px solid #e0a100; outline-offset:2px }
+  .scroll { overflow:auto; max-height:280px }
+  table { border-collapse:collapse; margin-top:8px } th, td { border:1px solid var(--line); padding:3px 10px; text-align:left; white-space:nowrap }
+  .ok { color:var(--ok); font-weight:700 } .bad { color:var(--bad); font-weight:700 }
+  .CodeMirror { height:auto; border:1px solid var(--line); border-radius:6px; font:14px/1.6 ui-monospace, Menlo, monospace; margin-bottom:8px }
+  .CodeMirror-scroll { min-height:110px }
+  .CodeMirror-focused { outline:3px solid #e0a100; outline-offset:2px }
+  .CodeMirror-hints { font:13px/1.8 ui-monospace, Menlo, monospace; max-width:min(560px, 92vw) }
+  .CodeMirror-hint { white-space:pre; overflow:hidden; text-overflow:ellipsis }
+  .body { white-space:pre-line }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:16px 0 }
+  .chips button { margin:0; padding:3px 12px; background:transparent; color:var(--accent) }
+  .chips button[aria-current] { background:var(--accent); color:#fff }
+  button:disabled { opacity:.45; cursor:default }
+</style>
+</head>
+<body>
+<main>
+  <h1>ห้องฝึก SQL สายสืบ</h1>
+  <p class="mute">ต้นแบบ ฐานข้อมูล MySQL จริง ข้อมูลทุกแถวเป็นข้อมูลจำลอง <span id="progress"></span></p>
+  <nav aria-label="เมนูหลัก">
+    <button data-view="learn">เรียนรู้</button>
+    <button data-view="test">ฝึกทำแบบทดสอบจริง</button>
+  </nav>
+  <div data-panel="learn">
+    <div class="chips" id="chips"></div>
+    <div id="lesson"></div>
+    <button class="ghost" id="prevLesson">บทก่อนหน้า</button>
+    <button id="nextLesson">บทต่อไป</button>
+  </div>
+  <div data-panel="test">
+    <h2>คำขอจากคนในทีม</h2>
+    <p class="mute">"รันดูผล" ลองได้ไม่จำกัด · "ส่งคำตอบ" ตรวจแล้วไปข้อต่อไป ดูผลถูกผิดตอนจบ · ต้องได้คอลัมน์ตามลำดับที่คำขอพูดถึง</p>
+    <div class="chips" id="steps"></div>
+    <div id="requirements"></div>
+    <div id="summary" class="card" hidden></div>
+  </div>
+  <p class="mute">ตัวช่วยพิมพ์: Enter หรือ Tab เลือกคำแนะนำ · Ctrl+Space เปิดรายการ · Tab ข้ามไปช่อง ___ ถัดไป · Cmd/Ctrl+Enter รันดูผล · snippet: sel, selw, join, ljoin, group, cte, rownum, sumover, exists</p>
+  <h2>ตารางที่ใช้</h2>
+  <div id="tables"></div>
+</main>
+<script src="/codemirror.js"></script>
+<script src="/sql.js"></script>
+<script src="/runmode.js"></script>
+<script src="/show-hint.js"></script>
+<script src="/matchbrackets.js"></script>
+<script src="/closebrackets.js"></script>
+<script src="/editor.js"></script>
+<script>
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+};
+const api = async (url, data) => (await fetch(url, data && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })).json();
+const table = ({ columns, rows }) => el('div', { className: 'scroll' }, el('table', {},
+  el('tr', {}, ...columns.map((c) => el('th', { textContent: c }))),
+  ...rows.map((r) => el('tr', {}, ...r.map((v) => el('td', { textContent: v === null ? 'NULL' : v }))))));
+const highlight = (sql) => {
+  const pre = el('pre', { className: 'cm-s-default' });
+  CodeMirror.runMode(sql, 'text/x-mysql', pre);
+  return pre;
+};
+const message = (className, textContent) => el('p', { className, textContent });
+const mark = (button, on) => (on ? button.setAttribute('aria-current', 'step') : button.removeAttribute('aria-current'));
+
+const passed = new Set();
+const editors = [];
+let counted = { learn: [], test: [] };
+let view = location.hash === '#test' ? 'test' : 'learn';
+const showProgress = () => {
+  const ids = counted[view];
+  progress.textContent = view === 'learn' ? `· ผ่านแบบฝึกแล้ว ${ids.filter((id) => passed.has(id)).length}/${ids.length}` : '';
+};
+const refreshEditors = () => { for (const editor of editors) editor.refresh(); };
+const show = (name) => {
+  view = name;
+  history.replaceState(null, '', '#' + name);
+  for (const panel of document.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== name;
+  for (const tab of document.querySelectorAll('nav button')) mark(tab, tab.dataset.view === name);
+  showProgress();
+  refreshEditors();
+};
+for (const tab of document.querySelectorAll('nav button')) tab.onclick = () => show(tab.dataset.view);
+window.addEventListener('hashchange', () => show(location.hash === '#test' ? 'test' : 'learn'));
+show(view);
+
+api('/api/lesson').then(({ lessons, tables, requirements }) => {
+  counted = { learn: lessons.flatMap((l) => l.exercises.map((e) => e.id)), test: requirements.map((e) => e.id) };
+  const schema = Object.fromEntries(Object.entries(tables).map(([name, t]) => [name, t.columns]));
+  for (const [name, data] of Object.entries(tables)) {
+    document.getElementById('tables').append(el('details', { className: 'card' }, el('summary', { textContent: `${name} (${data.rows.length} แถว)` }), table(data)));
+  }
+
+  const exerciseCard = (ex, submitLabel, onGraded) => {
+    let attempt = 0;
+    const input = el('div');
+    const out = el('div');
+    out.setAttribute('aria-live', 'polite');
+    const runButton = el('button', { className: 'ghost', textContent: 'รันดูผล' });
+    const submit = el('button', { textContent: submitLabel });
+    const card = el('section', { className: 'card' }, el('h3', { textContent: ex.title }),
+      ...(ex.from ? [el('div', { className: 'mute', textContent: 'จาก: ' + ex.from })] : []),
+      el('p', { textContent: ex.prompt }), input, runButton, submit, out);
+    const editor = createEditor(input, { label: ex.title, schema, onRun: () => runButton.click() });
+    editors.push(editor);
+    runButton.onclick = async () => {
+      if (!editor.getValue().trim()) return;
+      const r = await api('/api/run', { sql: editor.getValue() });
+      out.replaceChildren(...(r.error ? [message('bad', 'MySQL: ' + r.error)] : [message('mute', `ผลลัพธ์ ${r.rows.length} แถว (ยังไม่ได้ส่ง)`), table(r)]));
+    };
+    submit.onclick = async () => {
+      if (!editor.getValue().trim()) return;
+      submit.disabled = true;
+      const r = await api('/api/check', { id: ex.id, sql: editor.getValue(), attempt: attempt + 1 });
+      submit.disabled = false;
+      if (r.error) return out.replaceChildren(message('bad', 'MySQL: ' + r.error));
+      if (!r.pass) attempt++;
+      onGraded(r, out);
+    };
+    return { card, editor, out, submit };
+  };
+
+  let current = 0;
+  const chipButtons = lessons.map((l, i) => {
+    const chip = el('button', { textContent: l.title, onclick: () => openLesson(i) });
+    chips.append(chip);
+    return chip;
+  });
+  const pages = lessons.map((l) => {
+    const page = el('div', {}, el('h2', { textContent: l.title }));
+    for (const s of l.sections) {
+      const out = el('div');
+      const button = el('button', { className: 'ghost', textContent: 'ลองรันตัวอย่าง' });
+      button.onclick = async () => {
+        const r = await api('/api/run', { sql: s.example });
+        out.replaceChildren(r.error ? message('bad', r.error) : table(r));
+      };
+      page.append(el('section', { className: 'card' }, el('h3', { textContent: s.heading }), el('div', { className: 'body', textContent: s.body }), highlight(s.example), button, out));
+    }
+    for (const ex of l.exercises) {
+      page.append(exerciseCard(ex, 'ตรวจคำตอบ', (r, out) => {
+        if (r.pass) passed.add(ex.id);
+        showProgress();
+        out.replaceChildren(message(r.pass ? 'ok' : 'bad', r.pass ? 'ผ่าน' : 'ยังไม่ผ่าน: ' + r.reason),
+          ...(r.hint ? [message('', 'คำใบ้: ' + r.hint)] : []), table(r.result));
+      }).card);
+    }
+    document.getElementById('lesson').append(page);
+    return page;
+  });
+  function openLesson(i) {
+    current = i;
+    pages.forEach((page, n) => { page.hidden = n !== i; });
+    chipButtons.forEach((chip, n) => mark(chip, n === i));
+    prevLesson.disabled = i === 0;
+    nextLesson.disabled = i === lessons.length - 1;
+    refreshEditors();
+  }
+  prevLesson.onclick = () => { openLesson(current - 1); chips.scrollIntoView(); };
+  nextLesson.onclick = () => { openLesson(current + 1); chips.scrollIntoView(); };
+
+  let question = 0;
+  const answers = new Map();
+  const stepButtons = requirements.map((ex, i) => {
+    const step = el('button', { textContent: String(i + 1), onclick: () => openQuestion(i) });
+    steps.append(step);
+    return step;
+  });
+  const questions = requirements.map((ex) => {
+    const item = exerciseCard(ex, 'ส่งคำตอบ', (r) => {
+      answers.set(ex.id, r);
+      item.out.replaceChildren();
+      advance();
+    });
+    const skip = el('button', { className: 'ghost', textContent: 'ข้ามข้อนี้', onclick: () => { answers.set(ex.id, answers.get(ex.id) || { pass: false, skipped: true }); advance(); } });
+    item.submit.after(skip);
+    document.getElementById('requirements').append(item.card);
+    return item;
+  });
+  function advance() {
+    const rest = requirements.map((_, i) => (question + 1 + i) % requirements.length);
+    const next = rest.find((i) => !answers.has(requirements[i].id));
+    if (next === undefined) showSummary(); else openQuestion(next);
+  }
+  function openQuestion(i) {
+    question = i;
+    summary.hidden = true;
+    questions.forEach((q, n) => { q.card.hidden = n !== i; });
+    stepButtons.forEach((step, n) => {
+      mark(step, n === i);
+      step.textContent = String(n + 1) + (answers.has(requirements[n].id) ? ' ✓' : '');
+      step.title = answers.has(requirements[n].id) ? 'ส่งหรือข้ามแล้ว' : 'ยังไม่ได้ทำ';
+    });
+    refreshEditors();
+    steps.scrollIntoView();
+  }
+  function showSummary() {
+    openQuestion(question);
+    questions[question].card.hidden = true;
+    const score = requirements.filter((ex) => answers.get(ex.id).pass).length;
+    summary.replaceChildren(el('h3', { textContent: `ผลสอบ: ผ่าน ${score}/${requirements.length}` }),
+      ...requirements.map((ex, i) => {
+        const r = answers.get(ex.id);
+        const row = el('div', {}, message(r.pass ? 'ok' : 'bad', `${ex.title}: ${r.pass ? 'ผ่าน' : r.skipped ? 'ข้าม' : 'ไม่ผ่าน (' + r.reason + ')'}`));
+        if (r.hint) row.append(message('', 'คำใบ้: ' + r.hint));
+        if (!r.pass) row.append(el('button', { className: 'ghost', textContent: 'ทำข้อนี้อีกครั้ง', onclick: () => openQuestion(i) }));
+        return row;
+      }),
+      el('p', {}, el('button', { textContent: 'เริ่มสอบใหม่', onclick: () => { answers.clear(); for (const q of questions) { q.editor.setValue(''); q.out.replaceChildren(); } openQuestion(0); } })));
+    summary.hidden = false;
+  }
+
+  openLesson(0);
+  openQuestion(0);
+  show(view);
+  window.scrollTo(0, 0);
+});
+</script>
+</body>
+</html>
